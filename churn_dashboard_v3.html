@@ -1,0 +1,336 @@
+<title>OTT Customer Churn Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+/* layout: one column of sections (KPIs > breakdown > model > risk > insights > watchlist), cards in auto-fit grids */
+:root{
+  --bg:#f4f6f8; --card:#ffffff; --text:#1f2937; --muted:#6b7280;
+  --accent:#2563eb; --red:#dc2626; --orange:#d97706; --green:#16a34a; --border:#e2e8f0;
+  --gray-badge:#6b7280;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --card:#1a1f26; --text:#e5e7eb; --muted:#9ca3af; --border:#2a313c;
+    --gray-badge:#4b5563; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --card:#1a1f26; --text:#e5e7eb; --muted:#9ca3af; --border:#2a313c;
+  --gray-badge:#4b5563; color-scheme:dark;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0; font-family:Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text);
+}
+.wrap{max-width:1100px; margin:0 auto; padding:20px 16px 40px;}
+header{margin-bottom:18px;}
+header h1{font-size:22px; margin:0 0 4px;}
+header p{color:var(--muted); margin:0; font-size:13px;}
+h2{font-size:16px; border-left:4px solid var(--accent); padding-left:8px; margin:28px 0 12px;}
+.kpi-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;}
+.kpi{background:var(--card); border:1px solid var(--border); border-radius:6px; padding:12px;}
+.kpi .v{font-size:20px; font-weight:bold;}
+.kpi .l{font-size:11px; color:var(--muted); margin-top:2px;}
+.chart-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:14px;}
+.card{background:var(--card); border:1px solid var(--border); border-radius:6px; padding:12px; min-width:0;}
+.card h3{font-size:13px; margin:0 0 8px; color:var(--muted); font-weight:normal;}
+canvas{max-height:230px;}
+table{width:100%; border-collapse:collapse; font-size:12px;}
+th,td{padding:6px 8px; border-bottom:1px solid var(--border); text-align:left;}
+th{background:var(--bg); cursor:pointer; white-space:nowrap;}
+.badge{padding:2px 7px; border-radius:10px; font-size:11px; color:#fff; white-space:nowrap;}
+.High{background:var(--red);} .Medium{background:var(--orange);} .Low{background:var(--green);}
+.Churned{background:var(--gray-badge);}
+.Active{background:transparent; color:var(--text); border:1px solid var(--border);}
+.controls{display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;}
+input,select{padding:6px 8px; border:1px solid var(--border); border-radius:4px; background:var(--card); color:var(--text); font-size:12px;}
+.tablewrap{overflow-x:auto; max-height:420px; overflow-y:auto;}
+.seg-cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px;}
+.seg-card{border-radius:6px; padding:14px; color:#fff;}
+.seg-card .n{font-size:22px; font-weight:bold;}
+.note{font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.5; max-width:75ch;}
+.plain{margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.6;}
+.insight-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:10px;}
+.insight{background:var(--card); border:1px solid var(--border); border-radius:6px; padding:12px; min-width:0;}
+.insight .big{font-size:20px; font-weight:bold; color:var(--accent);}
+.insight .t{font-size:13px; font-weight:bold; margin:4px 0;}
+.insight p{font-size:12px; color:var(--muted); margin:0; line-height:1.5;}
+.sub{font-size:14px; margin:22px 0 8px;}
+.pri{font-weight:bold; white-space:nowrap;}
+footer{margin-top:30px; font-size:11px; color:var(--muted); text-align:center;}
+</style>
+<div class="wrap">
+<header>
+  <h1>OTT Customer Churn Analysis — Dashboard</h1>
+  <p>MCA Mini Project | Data: 100 customers, SQLite (customer, subscription, support) | Model: Random Forest</p>
+</header>
+
+<h2>Overview KPIs</h2>
+<div class="kpi-grid">
+  <div class="kpi"><div class="v">100</div><div class="l">Total Customers</div></div>
+  <div class="kpi"><div class="v">30%</div><div class="l">Churn Rate</div></div>
+  <div class="kpi"><div class="v">70%</div><div class="l">Retention Rate</div></div>
+  <div class="kpi"><div class="v">₹20.09</div><div class="l">ARPU</div></div>
+  <div class="kpi"><div class="v">₹578.30</div><div class="l">Revenue at Risk / mo</div></div>
+  <div class="kpi"><div class="v">12%</div><div class="l">Escalation Rate</div></div>
+  <div class="kpi"><div class="v">0.40</div><div class="l">Avg Complaints / User</div></div>
+  <div class="kpi"><div class="v">1244 days</div><div class="l">Avg Tenure</div></div>
+</div>
+
+<h2>Churn Breakdown</h2>
+<div class="chart-grid">
+  <div class="card"><h3>By Plan Type</h3><canvas id="c1"></canvas></div>
+  <div class="card"><h3>By Contract Type</h3><canvas id="c2"></canvas></div>
+  <div class="card"><h3>By Subscription Type</h3><canvas id="c3"></canvas></div>
+  <div class="card"><h3>By State (churn %)</h3><canvas id="c4"></canvas></div>
+</div>
+
+<h2>Model Performance</h2>
+<div class="chart-grid">
+  <div class="card">
+    <h3>Logistic Regression vs Random Forest</h3>
+    <div class="tablewrap">
+    <table>
+      <tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr>
+      <tr><td>Logistic Regression</td><td>0.84</td><td>0.714</td><td>0.714</td><td>0.714</td></tr>
+      <tr><td>Random Forest</td><td>0.92</td><td>0.778</td><td>1.000</td><td>0.875</td></tr>
+    </table>
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:8px;">Random Forest used for risk scoring below (higher recall = fewer missed churners).</p>
+  </div>
+  <div class="card"><h3>Feature Importance (Random Forest)</h3><canvas id="c5"></canvas></div>
+</div>
+
+<h2>Risk Segmentation</h2>
+<div class="seg-cards">
+  <div class="seg-card" style="background:var(--red);"><div class="n">32</div>High Risk customers — 94% actual churn, ₹607.93/mo revenue</div>
+  <div class="seg-card" style="background:var(--orange);"><div class="n">3</div>Medium Risk customers — ₹52.72/mo revenue</div>
+  <div class="seg-card" style="background:var(--green);"><div class="n">65</div>Low Risk customers — ₹1348.16/mo revenue</div>
+</div>
+<p class="note">Of the 32 High Risk customers, 30 have already cancelled and 2 are still active. The model scored every customer, including the ones it was trained on, so the 94% is higher than what to expect on new customers. The test-set result (92% accuracy on 25 customers) is the fairer number.</p>
+
+<h2>Summary &amp; Recommendations</h2>
+<div class="card">
+  <h3>What the analysis shows</h3>
+  <ul class="plain">
+    <li>30 of 100 customers have churned (30%).</li>
+    <li>Monthly-contract customers churn at 40%, Annual at 20%.</li>
+    <li>Most churners are new customers. Tenure is the strongest churn driver in the model.</li>
+    <li>Low CSAT scores and escalations go with higher churn.</li>
+    <li>Random Forest gave 92% test accuracy, better than Logistic Regression (84%).</li>
+  </ul>
+  <h3 style="margin-top:12px;">What I can recommend</h3>
+  <ul class="plain">
+    <li>Watch customers in their first 3 to 6 months, as new customers leave the most.</li>
+    <li>Try a small benefit to move Monthly customers to Annual.</li>
+    <li>Follow up first on customers with low CSAT or escalations.</li>
+    <li>Use the risk score to review the few active Medium/High risk customers.</li>
+    <li>Keep tracking churn rate and contract-wise churn regularly.</li>
+  </ul>
+  <p class="note">Based on 100 customers only, so results show direction, not proof.</p>
+</div>
+
+<h2>Customer Watchlist (Top 40 by predicted churn probability)</h2>
+<div class="controls">
+  <input id="search" placeholder="Search customer ID or state..." aria-label="Search customer ID or state">
+  <select id="segFilter" aria-label="Filter by risk segment">
+    <option value="">All Segments</option>
+    <option value="High">High</option>
+    <option value="Medium">Medium</option>
+    <option value="Low">Low</option>
+  </select>
+  <select id="statusFilter" aria-label="Filter by status">
+    <option value="">All Status</option>
+    <option value="Active">Active only</option>
+    <option value="Churned">Churned only</option>
+  </select>
+</div>
+<div class="card tablewrap">
+  <table id="riskTable">
+    <thead><tr>
+      <th data-k="id">Customer ID</th><th data-k="st">State</th><th data-k="plan">Plan</th>
+      <th data-k="ct">Contract</th><th data-k="chg">₹/mo</th><th data-k="prob">Churn Prob.</th><th data-k="seg">Segment</th><th data-k="churned">Status</th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+<p class="note">Status shows whether the customer has already cancelled. Only Active customers can still be retained.</p>
+
+<footer>Built from the project's trained Random Forest model — churn_score &amp; churn_risk excluded from features to avoid data leakage.</footer>
+</div>
+
+<script>
+// ===============================================
+// DASHBOARD DATA
+// (these numbers are copied from my churn_analysis.ipynb
+// outputs after running the KPI + model cells)
+// ===============================================
+
+const planChurn = {"Basic": 32, "Premium": 35, "Standard": 22.86};
+const contractChurn = {"Annual": 20, "Monthly": 40};
+const subTypeChurn = {"Organic": 33.33, "Paid": 22.58, "Referral": 33.33};
+
+// state data kept as array of [name, value] pairs instead of object,
+// mainly because I wanted to sort it by churn % before plotting
+const stateChurn = [
+  ["Meghalaya", 66.67], ["Telangana", 50], ["Karnataka", 45.83],
+  ["Rajasthan", 38.1], ["Delhi", 25], ["Gujarat", 22.22],
+  ["Maharashtra", 13.04], ["Kathmandu", 0], ["Nagaland", 0],
+  ["Uttar Pradesh", 0]
+];
+
+// feature importance from the Random Forest model (rf.feature_importances_)
+const featureImportance = [
+  ["Tenure_days", 0.468], ["cltv", 0.105], ["monthly_charges", 0.095],
+  ["age", 0.074], ["csat_score", 0.067], ["complaint_count", 0.032],
+  ["escalations", 0.030], ["subscription_type_Paid", 0.028]
+];
+
+
+// top 40 riskiest customers, sorted by predicted_churn_prob (high to low)
+// got this list by exporting df_model.sort_values() from Python and
+// converting it to JSON format
+const riskData = [{"id":"0022-TCJCI","st":"Telangana","plan":"Basic","ct":"Monthly","chg":16.99,"prob":0.926,"seg":"High","churned":1},{"id":"0013-EXCHZ","st":"Delhi","plan":"Standard","ct":"Monthly","chg":13.99,"prob":0.923,"seg":"High","churned":1},{"id":"0017-IUDMW","st":"Karnataka","plan":"Standard","ct":"Monthly","chg":7.99,"prob":0.911,"seg":"High","churned":1},{"id":"6314-CXOKF","st":"Karnataka","plan":"Premium","ct":"Monthly","chg":29.58,"prob":0.887,"seg":"High","churned":1},{"id":"0918-FKQAH","st":"Maharashtra","plan":"Basic","ct":"Monthly","chg":29.99,"prob":0.883,"seg":"High","churned":1},{"id":"0019-EFAEP","st":"Meghalaya","plan":"Basic","ct":"Monthly","chg":12.99,"prob":0.87,"seg":"High","churned":1},{"id":"6052-UXKKV","st":"Rajasthan","plan":"Basic","ct":"Annual","chg":28.64,"prob":0.865,"seg":"High","churned":1},{"id":"7420-ZKCXP","st":"Rajasthan","plan":"Standard","ct":"Annual","chg":18.59,"prob":0.86,"seg":"High","churned":1},{"id":"4581-GSDXG","st":"Karnataka","plan":"Premium","ct":"Annual","chg":29.91,"prob":0.849,"seg":"High","churned":1},{"id":"7825-DJSRQ","st":"Rajasthan","plan":"Premium","ct":"Monthly","chg":12.45,"prob":0.842,"seg":"High","churned":1},{"id":"5416-UYDAH","st":"Rajasthan","plan":"Premium","ct":"Monthly","chg":11.0,"prob":0.842,"seg":"High","churned":1},{"id":"9251-FTIHZ","st":"Karnataka","plan":"Basic","ct":"Monthly","chg":23.9,"prob":0.825,"seg":"High","churned":1},{"id":"5682-EHTAC","st":"Rajasthan","plan":"Standard","ct":"Annual","chg":28.49,"prob":0.819,"seg":"High","churned":1},{"id":"2203-COUXC","st":"Maharashtra","plan":"Standard","ct":"Monthly","chg":13.73,"prob":0.817,"seg":"High","churned":1},{"id":"5536-LOCTH","st":"Karnataka","plan":"Premium","ct":"Monthly","chg":22.72,"prob":0.817,"seg":"High","churned":1},{"id":"9958-LXKQZ","st":"Rajasthan","plan":"Premium","ct":"Monthly","chg":22.44,"prob":0.813,"seg":"High","churned":1},{"id":"3560-YVMGM","st":"Gujarat","plan":"Premium","ct":"Monthly","chg":24.19,"prob":0.781,"seg":"High","churned":1},{"id":"5557-EQIAS","st":"Rajasthan","plan":"Standard","ct":"Monthly","chg":25.31,"prob":0.776,"seg":"High","churned":1},{"id":"2022-VTBUC","st":"Karnataka","plan":"Premium","ct":"Annual","chg":23.38,"prob":0.77,"seg":"High","churned":1},{"id":"5340-DGRZZ","st":"Rajasthan","plan":"Standard","ct":"Monthly","chg":18.57,"prob":0.759,"seg":"High","churned":1},{"id":"5702-BTTHE","st":"Gujarat","plan":"Premium","ct":"Monthly","chg":23.56,"prob":0.759,"seg":"High","churned":1},{"id":"9133-YNBSY","st":"Gujarat","plan":"Basic","ct":"Annual","chg":10.91,"prob":0.755,"seg":"High","churned":1},{"id":"6109-PWDQO","st":"Gujarat","plan":"Basic","ct":"Annual","chg":17.02,"prob":0.753,"seg":"High","churned":1},{"id":"0228-YFFXX","st":"Karnataka","plan":"Premium","ct":"Monthly","chg":20.88,"prob":0.731,"seg":"High","churned":1},{"id":"0013-SMEOE","st":"Meghalaya","plan":"Basic","ct":"Monthly","chg":8.99,"prob":0.726,"seg":"High","churned":1},{"id":"9461-KKJNQ","st":"Karnataka","plan":"Premium","ct":"Annual","chg":19.54,"prob":0.7,"seg":"High","churned":1},{"id":"0003-MKNFE","st":"Karnataka","plan":"Premium","ct":"Annual","chg":12.99,"prob":0.69,"seg":"High","churned":1},{"id":"0027-QHRTV","st":"Maharashtra","plan":"Premium","ct":"Monthly","chg":21.8,"prob":0.669,"seg":"High","churned":1},{"id":"8047-VWCIQ","st":"Maharashtra","plan":"Premium","ct":"Monthly","chg":15.12,"prob":0.657,"seg":"High","churned":0},{"id":"7521-MZXNN","st":"Gujarat","plan":"Standard","ct":"Annual","chg":14.51,"prob":0.654,"seg":"High","churned":0},{"id":"9379-EZODA","st":"Karnataka","plan":"Premium","ct":"Monthly","chg":13.37,"prob":0.633,"seg":"High","churned":1},{"id":"8575-VAOTB","st":"Karnataka","plan":"Standard","ct":"Annual","chg":14.39,"prob":0.613,"seg":"High","churned":1},{"id":"1569-PXMAV","st":"Rajasthan","plan":"Premium","ct":"Annual","chg":20.86,"prob":0.402,"seg":"Medium","churned":0},{"id":"0004-TLHLJ","st":"Delhi","plan":"Basic","ct":"Monthly","chg":6.99,"prob":0.364,"seg":"Medium","churned":0},{"id":"0163-TQWSE","st":"Gujarat","plan":"Standard","ct":"Monthly","chg":24.87,"prob":0.324,"seg":"Medium","churned":0},{"id":"3546-SFMER","st":"Gujarat","plan":"Standard","ct":"Annual","chg":24.76,"prob":0.221,"seg":"Low","churned":0},{"id":"9393-AZEMX","st":"Maharashtra","plan":"Premium","ct":"Annual","chg":26.49,"prob":0.216,"seg":"Low","churned":0},{"id":"0154-PNHPO","st":"Maharashtra","plan":"Premium","ct":"Monthly","chg":14.48,"prob":0.208,"seg":"Low","churned":0},{"id":"5834-UFKBF","st":"Gujarat","plan":"Standard","ct":"Monthly","chg":16.26,"prob":0.193,"seg":"Low","churned":0},{"id":"9378-DSARY","st":"Maharashtra","plan":"Premium","ct":"Annual","chg":18.7,"prob":0.175,"seg":"Low","churned":0}];
+
+
+// ===============================================
+// CHART SETUP
+// I made one helper function for the 4 bar charts since they all
+// follow the same pattern - saves me repeating the same ~8 lines
+// 4 times. (Chart.js documentation + a bit of AI help for the
+// options object, I wasn't sure what all the settings meant at first)
+// ===============================================
+
+function makeBarChart(canvasId, labels, values, color) {
+  const ctx = document.getElementById(canvasId);
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: values,
+        backgroundColor: color
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+}
+
+makeBarChart('c1', Object.keys(planChurn), Object.values(planChurn), '#2563eb');
+makeBarChart('c2', Object.keys(contractChurn), Object.values(contractChurn), '#7c3aed');
+makeBarChart('c3', Object.keys(subTypeChurn), Object.values(subTypeChurn), '#0891b2');
+
+// state chart needs labels/values pulled out of the array of pairs first
+const stateLabels = [];
+const stateValues = [];
+for (let i = 0; i < stateChurn.length; i++) {
+  stateLabels.push(stateChurn[i][0]);
+  stateValues.push(stateChurn[i][1]);
+}
+makeBarChart('c4', stateLabels, stateValues, '#dc2626');
+
+// feature importance chart - same deal, pull labels/values out first
+const featLabels = featureImportance.map(function (item) { return item[0]; });
+const featValues = featureImportance.map(function (item) { return item[1]; });
+
+new Chart(document.getElementById('c5'), {
+  type: 'bar',
+  data: {
+    labels: featLabels,
+    datasets: [{ data: featValues, backgroundColor: '#16a34a' }]
+  },
+  options: {
+    indexAxis: 'y',
+    plugins: { legend: { display: false } }
+  }
+});
+
+
+
+// ===============================================
+// RISK TABLE - rendering, search, filter, sort
+// ===============================================
+
+const tableBody = document.querySelector('#riskTable tbody');
+
+// draws whatever rows are passed to it into the table
+function renderTable(rows) {
+  let html = "";
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const statusText = (r.churned === 1) ? "Churned" : "Active";
+    html += "<tr>";
+    html += "<td>" + r.id + "</td>";
+    html += "<td>" + r.st + "</td>";
+    html += "<td>" + r.plan + "</td>";
+    html += "<td>" + r.ct + "</td>";
+    html += "<td>" + r.chg + "</td>";
+    html += "<td>" + (r.prob * 100).toFixed(1) + "%</td>";
+    html += "<td><span class='badge " + r.seg + "'>" + r.seg + "</span></td>";
+    html += "<td><span class='badge " + statusText + "'>" + statusText + "</span></td>";
+    html += "</tr>";
+  }
+  tableBody.innerHTML = html;
+}
+
+renderTable(riskData); // show everything first when page loads
+
+// keep track of current sort column + direction (1 = asc, -1 = desc)
+let currentSortKey = null;
+let sortDirection = 1;
+
+// click on a table header to sort by that column
+document.querySelectorAll('#riskTable th').forEach(function (th) {
+  th.addEventListener('click', function () {
+    const key = th.dataset.k;
+    if (currentSortKey === key) {
+      sortDirection = sortDirection * -1; // clicked same column again -> flip order
+    } else {
+      sortDirection = 1;
+    }
+    currentSortKey = key;
+    applyFilters();
+  });
+});
+
+// this runs the search box + dropdown filters + current sort together,
+// so I don't have to repeat the filtering logic in two places
+function applyFilters() {
+  const searchText = document.getElementById('search').value.toLowerCase();
+  const segmentPick = document.getElementById('segFilter').value;
+  const statusPick = document.getElementById('statusFilter').value;
+
+  let result = [];
+  for (let i = 0; i < riskData.length; i++) {
+    const row = riskData[i];
+    const rowStatus = (row.churned === 1) ? "Churned" : "Active";
+    const matchesText = row.id.toLowerCase().includes(searchText) || row.st.toLowerCase().includes(searchText);
+    const matchesSegment = (segmentPick === "") || (row.seg === segmentPick);
+    const matchesStatus = (statusPick === "") || (rowStatus === statusPick);
+    if (matchesText && matchesSegment && matchesStatus) {
+      result.push(row);
+    }
+  }
+
+  // apply sort if a column was clicked
+  if (currentSortKey !== null) {
+    result.sort(function (a, b) {
+      const valA = a[currentSortKey];
+      const valB = b[currentSortKey];
+      if (typeof valA === 'number') {
+        return (valA - valB) * sortDirection;
+      }
+      // text columns - compare as strings
+      return String(valA).localeCompare(String(valB)) * sortDirection;
+    });
+  }
+
+  renderTable(result);
+}
+
+document.getElementById('search').addEventListener('input', applyFilters);
+document.getElementById('segFilter').addEventListener('change', applyFilters);
+document.getElementById('statusFilter').addEventListener('change', applyFilters);
+</script>
